@@ -1,0 +1,137 @@
+﻿<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gerenciador Automático PNCP</title>
+    <style>
+        :root { --primary: #2c3e50; --accent: #27ae60; --bg: #f4f7f6; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); padding: 20px; }
+        .container { max-width: 900px; margin: auto; }
+        .card { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+        .full-width { grid-column: span 2; }
+        label { font-weight: bold; display: block; margin-bottom: 5px; font-size: 0.85em; }
+        input, textarea, select { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; }
+        button { background: var(--primary); color: white; border: none; padding: 12px; border-radius: 4px; cursor: pointer; width: 100%; font-weight: bold; }
+        button:hover { opacity: 0.9; }
+        .loading { color: #f39c12; font-weight: bold; display: none; margin-bottom: 10px; }
+        table { width: 100%; border-collapse: collapse; background: white; margin-top: 20px; }
+        th, td { padding: 12px; border: 1px solid #eee; text-align: left; }
+        th { background: var(--primary); color: white; }
+        .badge { background: #e8f5e9; color: #2e7d32; padding: 3px 8px; border-radius: 4px; font-size: 0.8em; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>🚀 Gerenciador Planet - Automação PNCP</h2>
+    
+    <div class="card">
+        <label>Cole o Link do PNCP aqui:</label>
+        <input type="text" id="linkPncp" placeholder="https://pncp.gov.br/app/editais/21096895000180/2026/1" oninput="capturarDadosPNCP()">
+        <p id="msgCarregando" class="loading">⏳ Consultando dados no Portal Nacional...</p>
+    </div>
+
+    <div class="card">
+        <div class="form-grid">
+            <div class="form-group">
+                <label>Unidade Compradora</label>
+                <input type="text" id="unidade">
+            </div>
+            <div class="form-group">
+                <label>Local (UF)</label>
+                <input type="text" id="local">
+            </div>
+            <div class="form-group">
+                <label>Modo de Disputa</label>
+                <input type="text" id="modo">
+            </div>
+            <div class="form-group">
+                <label>Data Fim de Recebimento</label>
+                <input type="text" id="dataFim">
+            </div>
+            <div class="form-group full-width">
+                <label>Objeto</label>
+                <textarea id="objeto" rows="3"></textarea>
+            </div>
+            <button onclick="salvarNaTabela()">Registrar na Planilha</button>
+        </div>
+    </div>
+
+    <table id="tabelaLicitacoes">
+        <thead>
+            <tr>
+                <th>Unidade</th>
+                <th>Objeto</th>
+                <th>Prazo</th>
+                <th>Ações</th>
+            </tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+</div>
+
+<script>
+    async function capturarDadosPNCP() {
+        const urlInput = document.getElementById('linkPncp').value;
+        const msg = document.getElementById('msgCarregando');
+        
+        // Regex para extrair CNPJ, Ano e Sequencial da URL do PNCP
+        // Exemplo: .../editais/00000000000000/2024/1
+        const regex = /editais\/(\d+)\/(\d+)\/(\d+)/;
+        const match = urlInput.match(regex);
+
+        if (match) {
+            msg.style.display = 'block';
+            const [_, cnpj, ano, seq] = match;
+            const apiUrl = `https://pncp.gov.br/api/pncp/v1/orgaos/${cnpj}/compras/${ano}/${seq}`;
+
+            try {
+                const response = await fetch(apiUrl);
+                const dados = await response.json();
+
+                // Preenchendo os campos automaticamente
+                document.getElementById('unidade').value = dados.orgaoEntidade.razaoSocial;
+                document.getElementById('local').value = dados.unidadeOrgao.ufSigla;
+                document.getElementById('objeto').value = dados.objetoCompra;
+                document.getElementById('modo').value = dados.modoDisputaNome || "Não informado";
+                
+                // Formata a data de recebimento
+                const data = new Date(dados.dataTerminoRecebimentoProposta);
+                document.getElementById('dataFim').value = data.toLocaleString('pt-BR');
+                
+                msg.innerHTML = "✅ Dados recuperados com sucesso!";
+            } catch (error) {
+                console.error("Erro ao buscar API:", error);
+                msg.innerHTML = "❌ Erro ao conectar com o PNCP.";
+            }
+        }
+    }
+
+    function salvarNaTabela() {
+        const unidade = document.getElementById('unidade').value;
+        const objeto = document.getElementById('objeto').value;
+        const data = document.getElementById('dataFim').value;
+        const link = document.getElementById('linkPncp').value;
+
+        if(!unidade) return alert("Busque uma licitação primeiro.");
+
+        const tabela = document.getElementById('tabelaLicitacoes').getElementsByTagName('tbody')[0];
+        const novaLinha = tabela.insertRow();
+
+        novaLinha.innerHTML = `
+            <td>${unidade}</td>
+            <td>${objeto.substring(0, 80)}...</td>
+            <td><span class="badge">${data}</span></td>
+            <td><a href="${link}" target="_blank">Abrir</a></td>
+        `;
+        
+        // Limpa busca
+        document.getElementById('linkPncp').value = "";
+        msgCarregando.style.display = 'none';
+    }
+</script>
+
+</body>
+</html>
